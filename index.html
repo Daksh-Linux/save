@@ -1,0 +1,1605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="google" content="notranslate">
+<title>save</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#16161d">
+<link rel="manifest" href="/manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="save">
+<link rel="apple-touch-icon" href="/icons/192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icons/512.png">
+<script>
+// runs before the page paints so a saved "light" preference doesn't flash dark first
+(function () {
+  try {
+    if (localStorage.getItem("save:theme") === "light") {
+      document.documentElement.setAttribute("data-theme", "light");
+      document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f3f0f9");
+      document.querySelector('meta[name="color-scheme"]').setAttribute("content", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+<style>
+  /* Kanagawa, the palette glyph and tab use. save is meant to read as the same
+     machine, so the variables, the type and the radii are lifted rather than
+     re-invented. */
+  :root{
+    --ink:#16161d; --surface:#1f1f28; --panel:#22222c; --line:#34343f; --line2:#2a2a35;
+    --text:#dcd7ba; --dim:#7a7a8c; --faint:#4a4a57; --sel-bg:#20283b;
+    --blue:#7e9cd8; --green:#98bb6c; --yellow:#e6c384; --red:#e46876; --mauve:#957fb8;
+    --mono: ui-monospace,'JetBrains Mono','SFMono-Regular','Cascadia Code',Menlo,Consolas,'Liberation Mono',monospace;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"]{
+    --ink:#f3f0f9; --surface:#faf9fd; --panel:#efe9f7; --line:#e1d9f0; --line2:#e8e1f5;
+    --text:#1a1625; --dim:#756f85; --faint:#b6aec8; --sel-bg:#ece2fb;
+    --blue:#3457d5; --green:#3f9e5c; --yellow:#b8860a; --red:#d1425d; --mauve:#7c3aed;
+    color-scheme: light;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; touch-action:manipulation}
+  body{
+    background:var(--ink); color:var(--text);
+    font-family:var(--mono); font-size:14px; line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:640px; margin:0 auto; padding:0 14px 110px}
+  .green{color:var(--green)} .red{color:var(--red)} .dim{color:var(--dim)}
+  .yellow{color:var(--yellow)} .blue{color:var(--blue)} .mauve{color:var(--mauve)}
+  button{font-family:var(--mono); cursor:pointer; color:inherit; background:none; border:none}
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible{
+    outline:2px solid var(--blue); outline-offset:1px}
+  a{color:var(--blue)}
+  .amt{font-variant-numeric:tabular-nums; white-space:nowrap}
+  .ellipsis{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .grow{flex:1; min-width:0}
+  .row{display:flex; align-items:center; gap:10px}
+  .hide{display:none !important}
+
+  /* --- top bar --- */
+  header{position:sticky; top:0; z-index:20; background:var(--ink);
+    border-bottom:1px solid var(--line); padding-top:env(safe-area-inset-top)}
+  /* Named .topbar, not .bar: .bar is the progress-bar class further down, and
+     when both matched this rule's `margin:0 auto` centred every progress bar
+     in the app. Only the full-width ones looked right. */
+  .topbar{max-width:640px; margin:0 auto; padding:0 14px; height:44px;
+    display:flex; align-items:center; gap:10px}
+  .prompt{display:flex; align-items:baseline; white-space:nowrap; font-size:13.5px;
+    overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0}
+  .prompt .user{color:var(--green)}
+  .prompt .path{color:var(--blue)}
+  .prompt .sig{color:var(--dim)}
+  .iconbtn{display:flex; align-items:center; justify-content:center; height:28px;
+    padding:0 9px; border-radius:5px; color:var(--dim); font-size:12.5px; flex-shrink:0}
+  .iconbtn:hover{color:var(--text); background:var(--panel)}
+
+  /* --- bottom tab bar. This is a phone app: the urge happens in a shop. --- */
+  nav{position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--ink);
+    border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom)}
+  .tabs{max-width:640px; margin:0 auto; display:grid; grid-template-columns:repeat(5,1fr)}
+  .tab{padding:9px 4px 10px; text-align:center; font-size:11px; color:var(--dim);
+    border-top:2px solid transparent; margin-top:-1px}
+  .tab .g{display:block; font-size:16px; line-height:1.25}
+  .tab.on{color:var(--blue); border-top-color:var(--blue)}
+  .tab .dot{display:inline-block; min-width:15px; padding:0 4px; margin-left:3px;
+    background:var(--red); color:var(--ink); border-radius:8px; font-size:10px;
+    font-weight:700; vertical-align:top}
+
+  /* --- generic --- */
+  .card{background:var(--surface); border:1px solid var(--line); border-radius:8px;
+    padding:14px; margin-bottom:11px}
+  .section-title{font-size:12.5px; letter-spacing:.5px; color:var(--dim);
+    margin:20px 0 9px; display:flex; align-items:center; gap:7px}
+  .section-title::before{content:"$"; color:var(--faint)}
+  .empty{color:var(--dim); text-align:center; padding:26px 14px; line-height:1.7; font-size:13px}
+  .empty b{color:var(--text); font-weight:600}
+
+  button.primary{background:var(--blue); color:var(--ink); font-weight:600;
+    padding:9px 14px; border-radius:6px; font-size:13px}
+  button.go{background:var(--green); color:var(--ink); font-weight:600;
+    padding:9px 14px; border-radius:6px; font-size:13px}
+  button.primary:hover, button.go:hover{opacity:.9}
+  button.ghost{background:var(--panel); color:var(--text); border:1px solid var(--line);
+    padding:9px 14px; border-radius:6px; font-size:13px}
+  button.ghost:hover{border-color:var(--blue)}
+  button.danger{background:none; border:1px solid var(--red); color:var(--red);
+    padding:9px 14px; border-radius:6px; font-size:13px}
+  button:disabled{opacity:.45; cursor:default}
+  .btnrow{display:flex; gap:8px; flex-wrap:wrap}
+
+  input,select,textarea{
+    width:100%; background:var(--panel); border:1px solid var(--line); color:var(--text);
+    font-family:var(--mono); font-size:16px; padding:9px 11px; border-radius:6px; outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--blue)}
+  textarea{resize:vertical; min-height:60px}
+  label.fld{display:block; font-size:12px; color:var(--dim); margin:0 0 5px}
+  .fldwrap{margin-bottom:12px}
+  .two{display:grid; grid-template-columns:1fr 1fr; gap:9px}
+
+  /* --- the headline numbers --- */
+  .hero{background:var(--surface); border:1px solid var(--line); border-radius:8px;
+    padding:16px 14px; margin:14px 0 4px}
+  .hero .lbl{font-size:11.5px; color:var(--dim); letter-spacing:.4px}
+  .hero .big{font-size:30px; font-weight:700; font-variant-numeric:tabular-nums;
+    color:var(--green); line-height:1.25; margin:2px 0 0}
+  .hero .sub{font-size:12px; color:var(--dim); margin-top:5px}
+  .minis{display:grid; grid-template-columns:repeat(3,1fr); gap:9px; margin:9px 0 2px}
+  .mini{background:var(--surface); border:1px solid var(--line); border-radius:8px;
+    padding:10px 11px}
+  .mini .k{font-size:11px; color:var(--dim)}
+  .mini .v{font-size:17px; font-weight:600; font-variant-numeric:tabular-nums; margin-top:2px}
+
+  /* --- want cards --- */
+  .want{background:var(--surface); border:1px solid var(--line); border-radius:8px;
+    padding:13px; margin-bottom:9px}
+  .want.ripe{border-color:var(--green); background:
+    linear-gradient(180deg, color-mix(in srgb, var(--green) 7%, transparent), transparent 60%), var(--surface)}
+  .want .top{display:flex; align-items:flex-start; gap:10px}
+  .want .nm{font-size:15px; font-weight:600; line-height:1.35}
+  .want .price{font-size:15px; font-weight:700; font-variant-numeric:tabular-nums;
+    white-space:nowrap}
+  .want .meta{font-size:11.5px; color:var(--dim); margin-top:4px; display:flex;
+    flex-wrap:wrap; gap:4px 9px}
+  .want .note{font-size:12.5px; color:var(--dim); margin-top:7px; white-space:pre-wrap;
+    word-break:break-word}
+  .want .acts{margin-top:11px; display:flex; gap:8px; flex-wrap:wrap}
+  .tag{font-size:10.5px; color:var(--dim); border:1px solid var(--line);
+    border-radius:4px; padding:0 5px}
+  .clock{font-variant-numeric:tabular-nums; color:var(--yellow)}
+
+  /* thin progress line under a cooling want - shows the wait draining away */
+  .drain{height:3px; background:var(--line2); border-radius:2px; margin-top:10px;
+    overflow:hidden}
+  .drain i{display:block; height:100%; background:var(--yellow); border-radius:2px;
+    transition:width .6s linear}
+
+  /* --- goals --- */
+  .goal{background:var(--surface); border:1px solid var(--line); border-radius:8px;
+    padding:13px; margin-bottom:9px; width:100%; text-align:left; font-family:var(--mono);
+    color:inherit; font-size:14px; display:block}
+  .goal.done{border-color:var(--green)}
+  .bar{height:7px; background:var(--line2); border-radius:4px; margin-top:9px; overflow:hidden}
+  .bar i{display:block; height:100%; background:var(--green); border-radius:4px;
+    transition:width .5s ease}
+  .bar.part i{background:var(--blue)}
+
+  /* --- level --- */
+  .lvl{display:flex; align-items:baseline; gap:8px}
+  .lvl .n{font-size:26px; font-weight:700; color:var(--mauve)}
+  .lvl .t{font-size:13px; color:var(--dim)}
+  .xpbar{height:7px; background:var(--line2); border-radius:4px; margin-top:10px; overflow:hidden}
+  .xpbar i{display:block; height:100%; background:var(--mauve); border-radius:4px;
+    transition:width .5s ease}
+
+  /* --- the day grid on Today --- */
+  .grid{display:grid; grid-template-columns:repeat(15,1fr); gap:3px; margin-top:11px}
+  .sq{aspect-ratio:1; border-radius:2px; background:var(--line2)}
+  .sq.clean{background:var(--green)}
+  .sq.slip{background:var(--red)}
+  .sq.frozen{background:var(--blue)}
+  .sq.missed{background:var(--faint)}
+  .legend{display:flex; gap:12px; flex-wrap:wrap; font-size:11px; color:var(--dim); margin-top:10px}
+  .legend i{display:inline-block; width:9px; height:9px; border-radius:2px;
+    margin-right:4px; vertical-align:-1px}
+
+  .streakbig{font-size:44px; font-weight:700; line-height:1.1;
+    font-variant-numeric:tabular-nums}
+  .checkbtns{display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:14px}
+  .checkbtns button{padding:15px 10px; border-radius:8px; font-size:14px; font-weight:600}
+  .bigclean{background:var(--green); color:var(--ink)}
+  .bigslip{background:var(--panel); border:1px solid var(--line); color:var(--text)}
+
+  /* --- modal. Sized to visualViewport, not vh: an on-screen keyboard shrinks
+         only the former, and without this the bottom of a form sits behind the
+         keys. .modal's max-height is therefore a % of the backdrop. --- */
+  .backdrop{position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:60;
+    display:flex; align-items:flex-end; justify-content:center; padding:0}
+  .modal{background:var(--surface); border:1px solid var(--line);
+    border-radius:12px 12px 0 0; width:100%; max-width:640px; max-height:88%;
+    overflow-y:auto; padding:16px 14px calc(18px + env(safe-area-inset-bottom))}
+  .backdrop.kb{align-items:flex-start}
+  .backdrop.kb .modal{border-radius:0 0 12px 12px; max-height:100%}
+  .modal h3{margin:0 0 14px; font-size:15px; font-weight:600}
+  .mhead{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px}
+  .mhead h3{margin:0}
+  .x{color:var(--dim); font-size:18px; padding:2px 8px}
+
+  /* --- the friction line: what this actually costs, in units that land --- */
+  .cost{background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:10px 11px; font-size:12.5px; color:var(--dim); margin-bottom:12px;
+    line-height:1.6}
+  .cost b{color:var(--yellow); font-weight:600}
+  .cost .w{color:var(--text)}
+
+  /* --- toast + burst --- */
+  #toast{position:fixed; left:50%; bottom:78px; transform:translateX(-50%) translateY(14px);
+    background:var(--panel); border:1px solid var(--line); color:var(--text);
+    padding:10px 15px; border-radius:8px; font-size:13px; z-index:80; opacity:0;
+    transition:opacity .22s, transform .22s; pointer-events:none; max-width:88vw;
+    text-align:center; box-shadow:0 6px 24px rgba(0,0,0,.35)}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  #toast.win{border-color:var(--green)}
+  #burst{position:fixed; inset:0; pointer-events:none; z-index:90; overflow:hidden}
+  .bit{position:absolute; width:7px; height:11px; border-radius:1px;
+    animation:fall linear forwards}
+  @keyframes fall{
+    0%{transform:translateY(0) rotate(0deg); opacity:1}
+    100%{transform:translateY(105vh) rotate(720deg); opacity:.15}
+  }
+  /* --- Money: the budget side ---------------------------------------
+     Deliberately quieter than the vault. The vault celebrates; this tab
+     reports. Nothing here bursts, and the only colour is the one that
+     means you are over. --- */
+  .safebig{font-size:38px; font-weight:700; line-height:1.15;
+    font-variant-numeric:tabular-nums}
+  .safesub{font-size:12px; color:var(--dim); margin-top:6px}
+  .monthbar{display:flex; align-items:center; justify-content:space-between;
+    gap:10px; margin:2px 0 10px}
+  .monthbar button{color:var(--dim); padding:4px 10px; border:1px solid var(--line);
+    border-radius:6px; font-size:12px}
+  .monthbar button:disabled{opacity:.35; cursor:default}
+  .monthnow{font-size:12.5px; color:var(--text); letter-spacing:.4px}
+
+  .budrow{padding:11px 0 12px; border-bottom:1px solid var(--line2)}
+  .budrow:last-child{border-bottom:none}
+  .budname{display:flex; justify-content:space-between; align-items:baseline;
+    gap:10px; font-size:13px}
+  .budbar{height:7px; background:var(--line2); border-radius:4px; margin-top:8px;
+    overflow:hidden}
+  .budbar i{display:block; height:100%; background:var(--green); border-radius:4px;
+    transition:width .3s}
+  .budbar.near i{background:var(--yellow)}
+  .budbar.over i{background:var(--red)}
+  .budleft{font-size:11.5px; color:var(--dim); margin-top:5px}
+  .nocap{font-size:11px; color:var(--faint)}
+
+  .expense{display:flex; align-items:baseline; justify-content:space-between;
+    gap:10px; padding:9px 0; border-bottom:1px solid var(--line2); font-size:13px}
+  .expense:last-child{border-bottom:none}
+  .expmeta{font-size:11px; color:var(--dim); margin-top:2px}
+  .expday{font-size:11.5px; color:var(--dim); letter-spacing:.4px;
+    margin:14px 0 2px; text-transform:uppercase}
+
+  .evt{display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:10px 0; border-bottom:1px solid var(--line2); font-size:13px}
+  .evt:last-child{border-bottom:none}
+  .evtwhen{font-size:11px; color:var(--dim); margin-top:2px}
+  .duetag{font-size:10px; border:1px solid var(--line); border-radius:4px;
+    padding:1px 6px; color:var(--dim); white-space:nowrap}
+  .duetag.late{border-color:var(--red); color:var(--red)}
+  .duetag.soon{border-color:var(--yellow); color:var(--yellow)}
+  .income{color:var(--green)}
+
+  /* The projected balance curve. Bars, not a canvas: it has to redraw on a
+     theme change and read correctly at 320px, and a div does both for free. */
+  .spark{display:flex; align-items:flex-end; gap:1px; height:64px; margin-top:12px;
+    border-bottom:1px solid var(--line)}
+  .spark i{flex:1; background:var(--blue); border-radius:1px 1px 0 0; min-height:1px;
+    opacity:.75}
+  .spark i.neg{background:var(--red); opacity:1}
+  .sparkfoot{display:flex; justify-content:space-between; font-size:10.5px;
+    color:var(--dim); margin-top:5px}
+  .warn{background:var(--panel); border:1px solid var(--red); border-radius:6px;
+    padding:10px 11px; font-size:12.5px; color:var(--text); margin-top:11px;
+    line-height:1.6}
+  .stale{background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:10px 11px; font-size:12px; color:var(--dim); margin-top:11px;
+    line-height:1.6}
+
+  @media (prefers-reduced-motion: reduce){
+    .bit{display:none}
+    *{transition:none !important; animation:none !important}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="topbar">
+    <div class="prompt">
+      <span class="user" id="who">you</span><span class="sig">@</span><span class="path">save</span><span class="sig">:~$&nbsp;</span><span class="dim" id="crumb">vault</span>
+    </div>
+    <button class="iconbtn" id="themebtn" title="Theme">◐</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div id="view"></div>
+</div>
+
+<nav>
+  <div class="tabs">
+    <button class="tab on" data-view="vault"><span class="g">▣</span>Vault<span class="dot hide" id="ripedot"></span></button>
+    <button class="tab" data-view="money"><span class="g">▤</span>Money<span class="dot hide" id="duedot"></span></button>
+    <button class="tab" data-view="goals"><span class="g">◎</span>Goals</button>
+    <button class="tab" data-view="today"><span class="g">◈</span>Today</button>
+    <button class="tab" data-view="you"><span class="g">▲</span>You</button>
+  </div>
+</nav>
+
+<div id="toast"></div>
+<div id="burst"></div>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ *
+ * save - client. No framework, no build step, no external anything.
+ * The server is the only source of truth for money and XP; this file
+ * never computes a total it could have asked for.
+ * ------------------------------------------------------------------ */
+
+var S = { me: null, wants: null, goals: null, history: null, stats: null,
+          money: null, monthKey: null, view: "vault" };
+var SYM = "$";
+
+/* ---- utilities ---- */
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function $(id) { return document.getElementById(id); }
+
+// Display only - this never does arithmetic the server could be asked for.
+// `round` drops the cents, which is what the small stat tiles want; anywhere
+// the exact figure matters it is shown in full.
+function money(cents, opts) {
+  var neg = cents < 0;
+  var n = Math.abs(cents);
+  var whole = Math.floor(n / 100), p = n % 100;
+  var out = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  var frac = (opts && opts.round) ? "" : "." + String(p).padStart(2, "0");
+  return (neg ? "-" : "") + SYM + out + frac;
+}
+function api(path, method, body) {
+  return fetch(path, {
+    method: method || "GET",
+    headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined
+  }).then(function (r) {
+    if (r.status === 401) { location.href = "/login"; throw new Error("auth"); }
+    return r.json().then(function (d) {
+      if (!r.ok) throw new Error(d.error || "Something went wrong");
+      return d;
+    });
+  });
+}
+var toastTimer;
+function toast(msg, win) {
+  var t = $("toast");
+  t.textContent = msg;
+  t.className = "show" + (win ? " win" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.className = ""; }, 2600);
+}
+function burst() {
+  var host = $("burst");
+  var colors = ["#98bb6c", "#7e9cd8", "#e6c384", "#957fb8"];
+  for (var i = 0; i < 34; i++) {
+    var b = document.createElement("i");
+    b.className = "bit";
+    b.style.left = (Math.random() * 100) + "vw";
+    b.style.top = (-12 - Math.random() * 18) + "vh";
+    b.style.background = colors[i % colors.length];
+    b.style.animationDuration = (1.5 + Math.random() * 1.1) + "s";
+    b.style.animationDelay = (Math.random() * 0.28) + "s";
+    host.appendChild(b);
+  }
+  setTimeout(function () { host.innerHTML = ""; }, 3200);
+}
+function countdown(secs) {
+  if (secs <= 0) return "ready";
+  var d = Math.floor(secs / 86400), h = Math.floor(secs % 86400 / 3600);
+  var m = Math.floor(secs % 3600 / 60), s = secs % 60;
+  if (d > 0) return d + "d " + h + "h";
+  if (h > 0) return h + "h " + String(m).padStart(2, "0") + "m";
+  return m + "m " + String(s).padStart(2, "0") + "s";
+}
+function waitLabel(h) {
+  if (h < 24) return h + " hours";
+  var d = h / 24;
+  return d + (d === 1 ? " day" : " days");
+}
+// The same ladder the server applies, mirrored so the add form can show the
+// wait before you commit. The server decides; this only previews.
+function waitFor(cents) {
+  if (cents < 2500) return 12;
+  if (cents < 10000) return 24;
+  if (cents < 50000) return 72;
+  return 168;
+}
+function hoursOfLife(cents, rate) {
+  if (!rate || rate <= 0) return null;
+  var h = cents / rate;
+  // The unit is a bare quantity, never "working days": callers append their own
+  // frame ("of work", "of your working life"), and a unit carrying the word
+  // twice reads as a typo.
+  if (h < 1) return Math.round(h * 60) + " minutes";
+  if (h < 10) return (Math.round(h * 10) / 10) + " hours";
+  if (h < 40) return Math.round(h) + " hours";
+  return (Math.round(h / 8 * 10) / 10) + " days";
+}
+
+/* ---- modal ---- */
+function modal(html) {
+  closeModal();
+  var back = document.createElement("div");
+  back.className = "backdrop";
+  back.innerHTML = '<div class="modal">' + html + "</div>";
+  back.addEventListener("click", function (e) { if (e.target === back) closeModal(); });
+  document.body.appendChild(back);
+  sizeModal();
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", sizeModal);
+  return back;
+}
+function closeModal() {
+  var b = document.querySelector(".backdrop");
+  if (b) b.remove();
+  if (window.visualViewport) window.visualViewport.removeEventListener("resize", sizeModal);
+}
+// An on-screen keyboard shrinks the visual viewport only, so sizing the
+// backdrop to window.innerHeight leaves the bottom of the form behind the keys.
+function sizeModal() {
+  var b = document.querySelector(".backdrop");
+  if (!b || !window.visualViewport) return;
+  var vv = window.visualViewport;
+  b.style.height = vv.height + "px";
+  b.style.top = vv.offsetTop + "px";
+  b.classList.toggle("kb", window.innerHeight - vv.height > 120);
+}
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
+
+/* ---- loading ---- */
+function refresh() {
+  return Promise.all([api("/api/me"), api("/api/wants"), api("/api/goals")])
+    .then(function (r) {
+      S.me = r[0]; S.wants = r[1]; S.goals = r[2].goals;
+      SYM = S.me.symbol || SYM;
+      $("who").textContent = S.me.username;
+      var dot = $("ripedot");
+      if (S.me.ripe_count > 0) { dot.textContent = S.me.ripe_count; dot.classList.remove("hide"); }
+      else { dot.classList.add("hide"); }
+      var due = $("duedot");
+      if (S.me.due_soon > 0) { due.textContent = S.me.due_soon; due.classList.remove("hide"); }
+      else { due.classList.add("hide"); }
+      render();
+    })
+    .catch(function (e) { if (e.message !== "auth") toast(e.message); });
+}
+
+function go(view) {
+  S.view = view;
+  document.querySelectorAll(".tab").forEach(function (t) {
+    t.classList.toggle("on", t.dataset.view === view);
+  });
+  $("crumb").textContent = view;
+  window.scrollTo(0, 0);
+  if (view === "today" && !S.history) { api("/api/history").then(function (d) { S.history = d; render(); }); }
+  if (view === "you") { api("/api/stats").then(function (d) { S.stats = d; render(); }); }
+  // Always refetched: a balance three screens old is the one number in this
+  // app that is actively misleading when stale.
+  if (view === "money") loadMoney();
+  render();
+}
+document.querySelectorAll(".tab").forEach(function (t) {
+  t.addEventListener("click", function () { go(t.dataset.view); });
+});
+
+function render() {
+  if (!S.me) return;
+  var v = $("view");
+  if (S.view === "vault") v.innerHTML = viewVault();
+  else if (S.view === "money") v.innerHTML = viewMoney();
+  else if (S.view === "goals") v.innerHTML = viewGoals();
+  else if (S.view === "today") v.innerHTML = viewToday();
+  else v.innerHTML = viewYou();
+  wire();
+}
+
+/* ================================================================== *
+ * VAULT - the core surface
+ * ================================================================== */
+function viewVault() {
+  var t = S.me.totals, h = "";
+
+  h += '<div class="hero">' +
+       '<div class="lbl">MONEY YOU DIDN\'T SPEND</div>' +
+       '<div class="big amt">' + money(t.skipped) + "</div>" +
+       '<div class="sub">' + t.skipped_count + " thing" + (t.skipped_count === 1 ? "" : "s") +
+       " let go" +
+       (t.resist_rate !== null ? " &middot; you resist " + Math.round(t.resist_rate * 100) + "% of what you queue" : "") +
+       "</div></div>";
+
+  h += '<div class="minis">' +
+       '<div class="mini"><div class="k">banked</div><div class="v amt">' + money(t.banked, { round: 1 }) + "</div></div>" +
+       '<div class="mini"><div class="k">streak</div><div class="v">' + S.me.streak + "d</div></div>" +
+       '<div class="mini"><div class="k">level</div><div class="v">' + S.me.level + "</div></div>" +
+       "</div>";
+
+  h += '<button class="primary" id="addwant" style="width:100%;padding:13px;margin:14px 0 2px;font-size:14px">' +
+       "+ I want to buy something</button>";
+
+  var ripe = S.wants.ripe, waiting = S.wants.waiting;
+
+  if (ripe.length) {
+    h += '<div class="section-title">the wait is over &mdash; decide</div>';
+    ripe.forEach(function (w) { h += wantCard(w, true); });
+  }
+
+  if (waiting.length) {
+    h += '<div class="section-title">cooling off</div>';
+    waiting.forEach(function (w) { h += wantCard(w, false); });
+  }
+
+  if (!ripe.length && !waiting.length) {
+    h += '<div class="card"><div class="empty">' +
+         "The vault is empty.<br><br>" +
+         "Next time you want to buy something, <b>put it in here instead of buying it</b>. " +
+         "It waits. You decide later, when you can think straight.<br><br>" +
+         "That pause is the whole app." +
+         "</div></div>";
+  }
+
+  var decided = S.wants.decided;
+  if (decided.length) {
+    h += '<div class="section-title">history</div>';
+    decided.slice(0, 25).forEach(function (w) {
+      var mark = w.decision === "skip" ? '<span class="green">let go</span>'
+        : w.decision === "buy" ? '<span class="red">bought</span>'
+        : '<span class="dim">removed</span>';
+      h += '<div class="want" style="padding:9px 12px"><div class="row">' +
+           '<div class="grow ellipsis">' + esc(w.name) +
+           (w.auto ? ' <span class="tag">auto</span>' : "") + "</div>" +
+           '<div class="dim" style="font-size:12px">' + mark + "</div>" +
+           '<div class="amt" style="font-size:13px">' + money(w.amount, { round: 1 }) + "</div>" +
+           "</div></div>";
+    });
+  }
+  return h;
+}
+
+function wantCard(w, ripe) {
+  var rate = S.me.hourly_rate;
+  var life = hoursOfLife(w.amount, rate);
+  var h = '<div class="want' + (ripe ? " ripe" : "") + '" data-id="' + w.id + '">';
+  h += '<div class="top"><div class="grow"><div class="nm">' + esc(w.name) + "</div>";
+  h += '<div class="meta"><span class="tag">' + esc(w.category) + "</span>";
+  if (ripe) {
+    h += '<span class="green">waited ' + esc(waitLabel(w.wait_hours)) + "</span>";
+  } else {
+    h += '<span class="clock" data-clock="' + w.ripe_at + '">' + countdown(w.seconds_left) + " left</span>";
+  }
+  if (life) h += "<span>&asymp; " + esc(life) + " of work</span>";
+  h += "</div></div>";
+  h += '<div class="price amt">' + money(w.amount) + "</div></div>";
+
+  if (w.note) h += '<div class="note">' + esc(w.note) + "</div>";
+  if (w.url) h += '<div class="meta" style="margin-top:6px"><a href="' + esc(w.url) +
+                  '" target="_blank" rel="noopener noreferrer nofollow">the link</a></div>';
+
+  if (!ripe) {
+    var total = w.wait_hours * 3600;
+    var done = Math.max(0, Math.min(1, 1 - w.seconds_left / total));
+    h += '<div class="drain"><i style="width:' + (done * 100).toFixed(1) + '%"></i></div>';
+  }
+
+  h += '<div class="acts">';
+  if (ripe) {
+    h += '<button class="go" data-act="skip" data-id="' + w.id + '">Let it go &rarr; ' +
+         money(w.amount, { round: 1 }) + "</button>";
+    h += '<button class="ghost" data-act="buy" data-id="' + w.id + '">I bought it</button>';
+  } else {
+    h += '<button class="ghost" data-act="extend" data-id="' + w.id + '">Wait longer</button>';
+    h += '<button class="ghost" data-act="buy" data-id="' + w.id + '">I bought it</button>';
+    h += '<button class="ghost dim" data-act="removed" data-id="' + w.id + '">Remove</button>';
+  }
+  h += "</div></div>";
+  return h;
+}
+
+/* ---- add a want ---- */
+function addWantModal() {
+  var goalOpts = S.goals.filter(function (g) { return !g.archived; }).map(function (g) {
+    return '<option value="' + g.id + '">' + esc(g.name) + "</option>";
+  }).join("");
+  var cats = S.me.categories.map(function (c) {
+    return '<option value="' + esc(c) + '">' + esc(c) + "</option>";
+  }).join("");
+
+  var back = modal(
+    '<div class="mhead"><h3>Into the vault</h3><button class="x" data-close>&times;</button></div>' +
+    '<div class="fldwrap"><label class="fld">What is it?</label>' +
+    '<input id="w-name" maxlength="120" placeholder="those sneakers" autocomplete="off"></div>' +
+    '<div class="two"><div class="fldwrap"><label class="fld">How much?</label>' +
+    '<input id="w-amt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></div>' +
+    '<div class="fldwrap"><label class="fld">Kind</label><select id="w-cat">' + cats + "</select></div></div>" +
+    '<div class="cost" id="w-cost">Put in an amount and I\'ll tell you what it really costs.</div>' +
+    '<div class="fldwrap"><label class="fld">Link (optional)</label>' +
+    '<input id="w-url" placeholder="https://..." autocomplete="off"></div>' +
+    '<div class="fldwrap"><label class="fld">Why do you want it? (optional)</label>' +
+    '<textarea id="w-note" maxlength="500" placeholder="Future you is going to read this."></textarea></div>' +
+    (goalOpts ? '<div class="fldwrap"><label class="fld">If you let it go, put it toward</label>' +
+      '<select id="w-goal"><option value="">' + esc(S.goals.length ? "first goal" : "a rainy day") +
+      "</option>" + goalOpts + "</select></div>" : "") +
+    '<div class="btnrow"><button class="primary grow" id="w-save">Start the wait</button>' +
+    '<button class="ghost" data-close>Cancel</button></div>'
+  );
+
+  var amt = back.querySelector("#w-amt");
+  function updateCost() {
+    var v = parseFloat(amt.value);
+    var box = back.querySelector("#w-cost");
+    if (!(v > 0)) {
+      box.innerHTML = "Put in an amount and I'll tell you what it really costs.";
+      return;
+    }
+    var cents = Math.round(v * 100);
+    var lines = [];
+    lines.push("This waits <b>" + esc(waitLabel(waitFor(cents))) + "</b> before you can decide.");
+    var life = hoursOfLife(cents, S.me.hourly_rate);
+    if (life) lines.push('That is <span class="w">' + esc(life) + "</span> of your working life.");
+    var g = S.goals.filter(function (x) { return !x.archived && x.target > 0; })[0];
+    if (g) {
+      lines.push('It is <span class="w">' + Math.round(cents / g.target * 100) +
+                 "%</span> of " + esc(g.name) + ".");
+    }
+    box.innerHTML = lines.join("<br>");
+  }
+  amt.addEventListener("input", updateCost);
+
+  back.querySelector("#w-save").addEventListener("click", function () {
+    var body = {
+      name: back.querySelector("#w-name").value,
+      amount: back.querySelector("#w-amt").value,
+      category: back.querySelector("#w-cat").value,
+      url: back.querySelector("#w-url").value,
+      note: back.querySelector("#w-note").value
+    };
+    var gsel = back.querySelector("#w-goal");
+    if (gsel && gsel.value) body.goal_id = gsel.value;
+    api("/api/wants", "POST", body).then(function (d) {
+      closeModal();
+      toast("In the vault. Decide in " + waitLabel(d.want.wait_hours) + ".");
+      refresh();
+    }).catch(function (e) { toast(e.message); });
+  });
+  setTimeout(function () { back.querySelector("#w-name").focus(); }, 60);
+}
+
+/* ---- deciding ---- */
+function decide(id, decision) {
+  var w = (S.wants.ripe.concat(S.wants.waiting)).filter(function (x) { return x.id === id; })[0];
+  if (!w) return;
+
+  if (decision === "buy") {
+    // No shaming, but no frictionless path either: buying is one confirm away,
+    // letting go is one tap. The asymmetry is the nudge.
+    var back = modal(
+      '<div class="mhead"><h3>You bought it</h3><button class="x" data-close>&times;</button></div>' +
+      '<div class="cost">Logging it honestly keeps your numbers real. ' +
+      "Nothing bad happens here &mdash; a tool you lie to is a tool that stops working.</div>" +
+      "<p style=\"margin:0 0 14px\">" + esc(w.name) + " &middot; " + money(w.amount) + "</p>" +
+      '<label class="fld" style="display:flex;gap:8px;align-items:center;margin-bottom:14px">' +
+      '<input type="checkbox" id="d-log" checked style="width:auto;margin:0">' +
+      "Log it as a spend in " + esc(w.category) + "</label>" +
+      '<div class="btnrow"><button class="ghost grow" id="d-yes">Yes, I bought it</button>' +
+      '<button class="primary" data-close>Actually, no</button></div>'
+    );
+    back.querySelector("#d-yes").addEventListener("click", function () {
+      send(id, { decision: "buy", log: back.querySelector("#d-log").checked });
+    });
+    return;
+  }
+  if (decision === "removed") { send(id, { decision: "removed" }); return; }
+
+  // Skipping: ask once whether to actually move the money, because a skip is
+  // a score and a deposit is a transfer, and blurring them makes the goal
+  // bars fiction.
+  var goals = S.goals.filter(function (g) { return !g.archived; });
+  var opts = goals.map(function (g) {
+    return '<option value="' + g.id + '"' + (w.goal_id === g.id ? " selected" : "") + ">" +
+           esc(g.name) + "</option>";
+  }).join("");
+  var back2 = modal(
+    '<div class="mhead"><h3>Let it go</h3><button class="x" data-close>&times;</button></div>' +
+    '<p style="margin:0 0 6px;font-size:16px">' + esc(w.name) + "</p>" +
+    '<p class="green amt" style="margin:0 0 14px;font-size:26px;font-weight:700">' +
+    money(w.amount) + " stays yours</p>" +
+    (goals.length ? '<div class="fldwrap"><label class="fld">Move it into</label>' +
+      "<select id=\"d-goal\">" + opts + "</select></div>" : "") +
+    '<div class="cost">Tap <span class="w">move it</span> only if you will actually ' +
+    "transfer it to savings now. Otherwise just take the win &mdash; the skip still counts.</div>" +
+    '<div class="btnrow"><button class="go grow" id="d-bank">Let go + move it</button>' +
+    '<button class="ghost" id="d-skip">Just let go</button></div>'
+  );
+  function chosen() {
+    var s = back2.querySelector("#d-goal");
+    return s ? s.value : null;
+  }
+  back2.querySelector("#d-bank").addEventListener("click", function () {
+    send(id, { decision: "skip", bank: true, goal_id: chosen() });
+  });
+  back2.querySelector("#d-skip").addEventListener("click", function () {
+    send(id, { decision: "skip" });
+  });
+}
+
+function send(id, body) {
+  api("/api/wants/" + id + "/decide", "POST", body).then(function (d) {
+    closeModal();
+    if (d.decision === "skip") {
+      burst();
+      toast("Let go. +" + d.xp_gained + " XP" + (d.banked ? " · banked" : ""), true);
+      if (d.goal_done) setTimeout(function () { toast("Goal complete. +250 XP", true); }, 2700);
+    } else if (d.decision === "buy") {
+      toast("Logged. No judgement.");
+    } else {
+      toast("Taken out of the vault.");
+    }
+    refresh();
+  }).catch(function (e) { toast(e.message); });
+}
+
+function extendModal(id) {
+  var w = S.wants.waiting.filter(function (x) { return x.id === id; })[0];
+  if (!w) return;
+  var opts = S.me.extend_choices.filter(function (hh) { return hh > w.wait_hours; });
+  if (!opts.length) { toast("That is already the longest wait."); return; }
+  var back = modal(
+    '<div class="mhead"><h3>Wait longer</h3><button class="x" data-close>&times;</button></div>' +
+    '<div class="cost">A wait can be made longer, never shorter. You set the rule while ' +
+    "you are calm so you cannot argue with it later.</div>" +
+    '<div class="fldwrap"><label class="fld">New wait, from when you added it</label>' +
+    '<select id="e-h">' + opts.map(function (hh) {
+      return '<option value="' + hh + '">' + esc(waitLabel(hh)) + "</option>";
+    }).join("") + "</select></div>" +
+    '<div class="btnrow"><button class="primary grow" id="e-go">Extend</button>' +
+    '<button class="ghost" data-close>Cancel</button></div>'
+  );
+  back.querySelector("#e-go").addEventListener("click", function () {
+    api("/api/wants/" + id + "/extend", "POST",
+        { wait_hours: back.querySelector("#e-h").value })
+      .then(function () { closeModal(); toast("Wait extended."); refresh(); })
+      .catch(function (e) { toast(e.message); });
+  });
+}
+
+/* ================================================================== *
+ * GOALS
+ * ================================================================== */
+function viewGoals() {
+  var h = '<div class="section-title">what you are saving for</div>';
+  var live = S.goals.filter(function (g) { return !g.archived; });
+  if (!live.length) {
+    h += '<div class="card"><div class="empty">' +
+         "No goals yet.<br><br>Money with a name on it gets spent less than money that is " +
+         "just <b>money</b>. Give it somewhere to go." +
+         "</div></div>";
+  }
+  live.forEach(function (g) {
+    var done = g.target > 0 && g.saved >= g.target;
+    h += '<button class="goal' + (done ? " done" : "") + '" data-goal="' + g.id + '">' +
+         '<div class="row"><div class="grow ellipsis" style="font-weight:600">' + esc(g.name) +
+         (done ? ' <span class="green">&#10003;</span>' : "") + "</div>" +
+         '<div class="amt dim" style="font-size:12.5px">' +
+         money(g.saved, { round: 1 }) + (g.target > 0 ? " / " + money(g.target, { round: 1 }) : "") +
+         "</div></div>";
+    if (g.target > 0) {
+      h += '<div class="bar' + (done ? "" : " part") + '"><i style="width:' +
+           (g.progress * 100).toFixed(1) + '%"></i></div>';
+      h += '<div class="meta dim" style="font-size:11.5px;margin-top:6px">' +
+           Math.round(g.progress * 100) + "% &middot; " + money(g.remaining, { round: 1 }) + " to go" +
+           (g.deadline ? " &middot; by " + esc(g.deadline) : "") + "</div>";
+    }
+    h += "</button>";
+  });
+  h += '<button class="ghost" id="addgoal" style="width:100%;padding:12px;margin-top:6px">+ New goal</button>';
+
+  var arch = S.goals.filter(function (g) { return g.archived; });
+  if (arch.length) {
+    h += '<div class="section-title">archived</div>';
+    arch.forEach(function (g) {
+      h += '<button class="goal" data-goal="' + g.id + '" style="opacity:.55">' +
+           '<div class="row"><div class="grow ellipsis">' + esc(g.name) + "</div>" +
+           '<div class="amt dim">' + money(g.saved, { round: 1 }) + "</div></div></button>";
+    });
+  }
+  return h;
+}
+
+function goalModal(g) {
+  var editing = !!g;
+  var back = modal(
+    '<div class="mhead"><h3>' + (editing ? "Edit goal" : "New goal") +
+    '</h3><button class="x" data-close>&times;</button></div>' +
+    '<div class="fldwrap"><label class="fld">Name it something you actually want</label>' +
+    '<input id="g-name" maxlength="80" placeholder="Japan, October" value="' +
+    (editing ? esc(g.name) : "") + '"></div>' +
+    '<div class="two"><div class="fldwrap"><label class="fld">Target (optional)</label>' +
+    '<input id="g-target" type="number" inputmode="decimal" step="0.01" min="0" value="' +
+    (editing && g.target ? (g.target / 100) : "") + '"></div>' +
+    '<div class="fldwrap"><label class="fld">By when</label>' +
+    '<input id="g-deadline" type="date" value="' + (editing && g.deadline ? esc(g.deadline) : "") +
+    '"></div></div>' +
+    '<div class="btnrow"><button class="primary grow" id="g-save">Save</button>' +
+    (editing ? '<button class="ghost" id="g-arch">' + (g.archived ? "Unarchive" : "Archive") +
+      "</button>" : "") +
+    (editing ? '<button class="danger" id="g-del">Delete</button>' : "") +
+    "</div>"
+  );
+  back.querySelector("#g-save").addEventListener("click", function () {
+    var body = {
+      name: back.querySelector("#g-name").value,
+      target: back.querySelector("#g-target").value || 0,
+      deadline: back.querySelector("#g-deadline").value || null
+    };
+    var p = editing ? api("/api/goals/" + g.id, "PATCH", body) : api("/api/goals", "POST", body);
+    p.then(function () { closeModal(); refresh(); }).catch(function (e) { toast(e.message); });
+  });
+  if (editing) {
+    back.querySelector("#g-arch").addEventListener("click", function () {
+      api("/api/goals/" + g.id, "PATCH", { archived: !g.archived })
+        .then(function () { closeModal(); refresh(); }).catch(function (e) { toast(e.message); });
+    });
+    back.querySelector("#g-del").addEventListener("click", function () {
+      if (!confirm("Delete " + g.name + " and everything banked into it?")) return;
+      api("/api/goals/" + g.id, "DELETE")
+        .then(function () { closeModal(); refresh(); }).catch(function (e) { toast(e.message); });
+    });
+  }
+}
+
+function goalDetail(id) {
+  var g = S.goals.filter(function (x) { return x.id === id; })[0];
+  if (!g) return;
+  api("/api/goals/" + id + "/deposits").then(function (d) {
+    var rows = d.deposits.map(function (x) {
+      return '<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line2)">' +
+             '<div class="grow ellipsis">' + esc(x.note || (x.source === "skip" ? "skipped" : "deposit")) +
+             ' <span class="tag">' + esc(x.source) + "</span></div>" +
+             '<div class="amt ' + (x.amount < 0 ? "red" : "green") + '">' +
+             (x.amount > 0 ? "+" : "") + money(x.amount) + "</div></div>";
+    }).join("");
+    var back = modal(
+      '<div class="mhead"><h3>' + esc(g.name) + '</h3><button class="x" data-close>&times;</button></div>' +
+      '<div class="hero" style="margin:0 0 12px"><div class="lbl">BANKED</div>' +
+      '<div class="big amt">' + money(g.saved) + "</div>" +
+      (g.target > 0 ? '<div class="sub">of ' + money(g.target) + " &middot; " +
+        money(g.remaining, { round: 1 }) + " to go</div>" : "") + "</div>" +
+      '<div class="btnrow" style="margin-bottom:14px">' +
+      '<button class="go grow" id="dep-add">+ I moved money in</button>' +
+      '<button class="ghost" id="dep-edit">Edit goal</button></div>' +
+      (rows || '<div class="empty">Nothing banked yet.</div>')
+    );
+    back.querySelector("#dep-edit").addEventListener("click", function () { goalModal(g); });
+    back.querySelector("#dep-add").addEventListener("click", function () { depositModal(g); });
+  }).catch(function (e) { toast(e.message); });
+}
+
+function depositModal(g) {
+  var back = modal(
+    '<div class="mhead"><h3>Money into ' + esc(g.name) +
+    '</h3><button class="x" data-close>&times;</button></div>' +
+    '<div class="cost">Only log what you actually transferred. This number is supposed to ' +
+    "match your bank.</div>" +
+    '<div class="fldwrap"><label class="fld">Amount (negative if you took some back out)</label>' +
+    '<input id="dp-amt" type="number" inputmode="decimal" step="0.01" placeholder="0"></div>' +
+    '<div class="fldwrap"><label class="fld">Note (optional)</label>' +
+    '<input id="dp-note" maxlength="200"></div>' +
+    '<div class="btnrow"><button class="primary grow" id="dp-go">Save</button>' +
+    '<button class="ghost" data-close>Cancel</button></div>'
+  );
+  back.querySelector("#dp-go").addEventListener("click", function () {
+    api("/api/goals/" + g.id + "/deposits", "POST", {
+      amount: back.querySelector("#dp-amt").value,
+      note: back.querySelector("#dp-note").value
+    }).then(function (d) {
+      closeModal();
+      if (d.goal_done) { burst(); toast("Goal complete. +250 XP", true); }
+      else toast("Banked.");
+      refresh();
+    }).catch(function (e) { toast(e.message); });
+  });
+  setTimeout(function () { back.querySelector("#dp-amt").focus(); }, 60);
+}
+
+/* ================================================================== *
+ * TODAY - the check-in
+ * ================================================================== */
+function viewToday() {
+  var m = S.me, h = "";
+  var done = m.checked_in;
+
+  h += '<div class="card" style="text-align:center;padding:20px 14px">';
+  h += '<div class="lbl dim" style="font-size:11.5px">CURRENT STREAK</div>';
+  h += '<div class="streakbig ' + (m.streak > 0 ? "green" : "dim") + '">' + m.streak + "</div>";
+  h += '<div class="dim" style="font-size:12.5px">clean day' + (m.streak === 1 ? "" : "s") + " in a row" +
+       (m.freezes > 0 ? ' &middot; <span class="blue">' + m.freezes + " freeze" +
+         (m.freezes === 1 ? "" : "s") + "</span>" : "") + "</div>";
+
+  if (!done) {
+    h += '<div style="margin-top:18px;font-size:13.5px">Did you spend on anything you didn\'t need today?</div>';
+    h += '<div class="checkbtns">' +
+         '<button class="bigclean" data-check="clean">No &mdash; clean day</button>' +
+         '<button class="bigslip" data-check="slip">Yes, I slipped</button></div>';
+    h += '<div class="dim" style="font-size:11.5px;margin-top:10px">' +
+         "Rent, food and bills don't count. This is about the stuff you didn't plan.</div>";
+  } else if (done === "clean") {
+    h += '<div class="green" style="margin-top:16px;font-size:15px">&#10003; Clean day logged</div>' +
+         '<div class="dim" style="font-size:12px;margin-top:4px">Come back tomorrow.</div>';
+  } else {
+    h += '<div class="yellow" style="margin-top:16px;font-size:15px">Slip logged &mdash; thanks for being honest</div>' +
+         '<div class="dim" style="font-size:12px;margin-top:4px">' +
+         "The streak resets, not you. Tomorrow is a fresh one.</div>";
+  }
+  h += "</div>";
+
+  if (m.freezes > 0 || m.streak > 0) {
+    h += '<div class="card"><div class="dim" style="font-size:12.5px">' +
+         "You earn a <span class=\"blue\">freeze</span> every " + m.freeze_every +
+         " clean days, and hold at most 3. A freeze quietly covers one day you " +
+         "miss, so a single bad day doesn't wipe a long run." +
+         "</div></div>";
+  }
+
+  var hist = S.history;
+  if (hist && hist.days.length) {
+    h += '<div class="section-title">the last few months</div><div class="card">';
+    h += '<div class="grid">';
+    // oldest first so the grid reads left to right like a calendar
+    hist.days.slice().reverse().forEach(function (d) {
+      h += '<div class="sq ' + esc(d.status) + '" title="' + esc(d.day + " " + d.status) + '"></div>';
+    });
+    h += "</div>";
+    h += '<div class="legend">' +
+         '<span><i style="background:var(--green)"></i>clean</span>' +
+         '<span><i style="background:var(--red)"></i>slip</span>' +
+         '<span><i style="background:var(--blue)"></i>frozen</span>' +
+         '<span><i style="background:var(--faint)"></i>missed</span></div>';
+    h += "</div>";
+
+    var slips = hist.days.filter(function (d) { return d.status === "slip" && d.amount > 0; });
+    if (slips.length) {
+      h += '<div class="section-title">slips you logged</div>';
+      slips.slice(0, 12).forEach(function (d) {
+        h += '<div class="want" style="padding:9px 12px"><div class="row">' +
+             '<div class="dim" style="font-size:12px;width:78px">' + esc(d.day) + "</div>" +
+             '<div class="grow ellipsis">' + (d.note ? esc(d.note) : "&mdash;") + "</div>" +
+             '<div class="amt red">' + money(d.amount, { round: 1 }) + "</div></div></div>";
+      });
+    }
+  }
+  return h;
+}
+
+function checkIn(status) {
+  if (status === "clean") {
+    api("/api/checkin", "POST", { status: "clean" }).then(function (d) {
+      burst();
+      toast("Day " + d.streak + ". +" + d.xp_gained + " XP", true);
+      S.history = null;
+      refresh().then(function () { if (S.view === "today") go("today"); });
+    }).catch(function (e) { toast(e.message); });
+    return;
+  }
+  var back = modal(
+    '<div class="mhead"><h3>What happened?</h3><button class="x" data-close>&times;</button></div>' +
+    '<div class="cost">Logging this is worth XP. A tracker you hide things from tells you ' +
+    "nothing, so honesty is the cheaper option here on purpose.</div>" +
+    '<div class="fldwrap"><label class="fld">Roughly how much? (optional)</label>' +
+    '<input id="s-amt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></div>' +
+    '<div class="fldwrap"><label class="fld">On what? (optional)</label>' +
+    '<input id="s-note" maxlength="300" placeholder="late night food delivery"></div>' +
+    '<div class="btnrow"><button class="primary grow" id="s-go">Log it</button>' +
+    '<button class="ghost" data-close>Cancel</button></div>'
+  );
+  back.querySelector("#s-go").addEventListener("click", function () {
+    api("/api/checkin", "POST", {
+      status: "slip",
+      amount: back.querySelector("#s-amt").value || 0,
+      note: back.querySelector("#s-note").value
+    }).then(function (d) {
+      closeModal();
+      toast("Logged. +" + d.xp_gained + " XP for the honesty.");
+      S.history = null;
+      refresh().then(function () { if (S.view === "today") go("today"); });
+    }).catch(function (e) { toast(e.message); });
+  });
+}
+
+/* ================================================================== *
+ * YOU - level, stats, settings
+ * ================================================================== */
+function viewYou() {
+  var m = S.me, st = S.stats, h = "";
+  var pct = Math.round((m.progress || 0) * 100);
+
+  h += '<div class="card"><div class="lvl"><div class="n">' + m.level + "</div>" +
+       '<div class="t grow">' + esc(m.title) + "</div>" +
+       '<div class="dim" style="font-size:12px">' + m.xp + " XP</div></div>";
+  h += '<div class="xpbar"><i style="width:' + pct + '%"></i></div>';
+  h += '<div class="dim" style="font-size:11.5px;margin-top:6px">' +
+       (m.level_next - m.xp) + " XP to level " + (m.level + 1) + "</div></div>";
+
+  if (st) {
+    h += '<div class="minis" style="grid-template-columns:repeat(2,1fr)">' +
+         '<div class="mini"><div class="k">let go</div><div class="v amt green">' +
+         money(st.totals.skipped, { round: 1 }) + "</div></div>" +
+         '<div class="mini"><div class="k">bought anyway</div><div class="v amt red">' +
+         money(st.totals.bought, { round: 1 }) + "</div></div>" +
+         '<div class="mini"><div class="k">banked for real</div><div class="v amt">' +
+         money(st.totals.banked, { round: 1 }) + "</div></div>" +
+         '<div class="mini"><div class="k">best streak</div><div class="v">' +
+         st.best_streak + "d</div></div>" +
+         "</div>";
+
+    if (st.totals.resist_rate !== null) {
+      var rr = Math.round(st.totals.resist_rate * 100);
+      h += '<div class="card"><div class="dim" style="font-size:12px">RESIST RATE</div>' +
+           '<div style="font-size:22px;font-weight:700" class="' +
+           (rr >= 50 ? "green" : "yellow") + '">' + rr + "%</div>" +
+           '<div class="bar part"><i style="width:' + rr + '%;background:var(--green)"></i></div>' +
+           '<div class="dim" style="font-size:11.5px;margin-top:7px">' +
+           "Of everything you put in the vault, this is how much you walked away from.</div></div>";
+    }
+
+    h += '<div class="card"><div class="row" style="gap:16px;flex-wrap:wrap">' +
+         '<div><div class="dim" style="font-size:11.5px">clean</div><div class="green" style="font-size:18px">' + st.clean_days + "</div></div>" +
+         '<div><div class="dim" style="font-size:11.5px">slips</div><div class="red" style="font-size:18px">' + st.slip_days + "</div></div>" +
+         '<div><div class="dim" style="font-size:11.5px">frozen</div><div class="blue" style="font-size:18px">' + st.frozen_days + "</div></div>" +
+         '<div><div class="dim" style="font-size:11.5px">missed</div><div class="dim" style="font-size:18px">' + st.missed_days + "</div></div>" +
+         "</div></div>";
+
+    if (st.categories.length) {
+      h += '<div class="section-title">where the urges come from</div><div class="card">';
+      var max = Math.max.apply(null, st.categories.map(function (c) { return c.skipped + c.bought; }));
+      st.categories.forEach(function (c) {
+        var tot = c.skipped + c.bought;
+        var sw = tot ? (c.skipped / tot * 100) : 0;
+        h += '<div style="margin-bottom:11px"><div class="row" style="font-size:12.5px">' +
+             '<div class="grow">' + esc(c.category) + "</div>" +
+             '<div class="dim amt">' + money(tot, { round: 1 }) + "</div></div>" +
+             '<div class="bar" style="margin-top:5px;width:' + (tot / max * 100).toFixed(1) + '%">' +
+             '<i style="width:' + sw.toFixed(1) + '%"></i></div></div>';
+      });
+      h += '<div class="dim" style="font-size:11px">Green is what you let go.</div></div>';
+    }
+  }
+
+  h += '<div class="section-title">settings</div>';
+  h += '<div class="card"><div class="dim" style="font-size:12px;margin-bottom:11px">' +
+       "Tell save what you earn and it will price everything in hours of your life " +
+       "instead of dollars. It is only ever used for that." +
+       "</div>" +
+       '<div class="two"><div class="fldwrap"><label class="fld">Monthly income</label>' +
+       '<input id="p-inc" type="number" inputmode="decimal" step="1" min="0" value="' +
+       (m.monthly_income ? m.monthly_income / 100 : "") + '"></div>' +
+       '<div class="fldwrap"><label class="fld">Hours a week</label>' +
+       '<input id="p-hrs" type="number" inputmode="numeric" min="0" max="168" value="' +
+       (m.hours_per_week || "") + '"></div></div>' +
+       (m.hourly_rate ? '<div class="dim" style="font-size:12px;margin-bottom:11px">' +
+         "That is <span class=\"yellow\">" + money(m.hourly_rate) + "</span> an hour.</div>" : "") +
+       '<button class="primary" id="p-save">Save</button></div>';
+
+  h += '<div class="card"><div class="btnrow">' +
+       '<button class="ghost" id="logout">Log out</button></div></div>';
+
+  h += '<div class="dim" style="font-size:11px;text-align:center;padding:14px 0 0;line-height:1.7">' +
+       "Your vault stays private to your account on this server.<br>" +
+       "Skipped is what you didn't spend. Banked is what you actually moved.</div>";
+  return h;
+}
+
+/* ---- event wiring, redone after every render ---- */
+/* ================================================================== *
+ * MONEY - the budget side
+ *
+ * The vault answers "should I buy this". This tab answers "can I", and
+ * they are different questions: one is about wanting, the other is
+ * arithmetic. It stays deliberately plain - no XP, no burst, no praise
+ * for logging a coffee. Money that is already spent is a fact, and
+ * scoring facts is how a tracker starts collecting fiction.
+ * ================================================================== */
+var MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
+                   "July", "August", "September", "October", "November", "December"];
+
+// Both of these split the ISO string by hand rather than going through Date.
+// `new Date("2026-08-31")` is parsed as UTC and renders as the 30th anywhere
+// west of Greenwich - the server already decided what day it is, in the right
+// zone, and the client's job is only to spell it.
+function fmtDay(iso) {
+  var p = String(iso).split("-");
+  return parseInt(p[2], 10) + " " + MONTH_NAMES[parseInt(p[1], 10) - 1].slice(0, 3);
+}
+function fmtMonth(key) {
+  var p = String(key).split("-");
+  return MONTH_NAMES[parseInt(p[1], 10) - 1] + " " + p[0];
+}
+function shiftMonth(key, delta) {
+  var p = key.split("-"), y = parseInt(p[0], 10), m = parseInt(p[1], 10) - 1 + delta;
+  y += Math.floor(m / 12);
+  m = ((m % 12) + 12) % 12;
+  return y + "-" + String(m + 1).padStart(2, "0");
+}
+function relDay(n) {
+  if (n === 0) return "today";
+  if (n === 1) return "tomorrow";
+  if (n < 0) return Math.abs(n) + (n === -1 ? " day late" : " days late");
+  return "in " + n + " days";
+}
+
+function loadMoney() {
+  var key = S.monthKey ? "?month=" + encodeURIComponent(S.monthKey) : "";
+  return Promise.all([
+    api("/api/budget" + key), api("/api/forecast"),
+    api("/api/expenses" + key), api("/api/commitments")
+  ]).then(function (r) {
+    S.money = {
+      budget: r[0].budget, safe: r[0].safe,
+      forecast: r[1], expenses: r[2], commitments: r[3]
+    };
+    S.monthKey = r[0].budget.month;
+    render();
+  }).catch(function (e) { if (e.message !== "auth") toast(e.message); });
+}
+
+function viewMoney() {
+  if (!S.money) return '<div class="empty">Working it out&hellip;</div>';
+  var m = S.money, safe = m.safe, f = m.forecast, h = "";
+
+  /* ---- safe to spend: the one number this tab exists to produce ---- */
+  if (!safe.has_balance) {
+    h += '<div class="hero">' +
+         '<div class="lbl">SAFE TO SPEND</div>' +
+         '<div class="safebig dim">&mdash;</div>' +
+         '<div class="safesub">Tell it what is in your account and every number ' +
+         'below becomes real. Nothing is sent anywhere.</div>' +
+         '<div class="btnrow" style="margin-top:13px">' +
+         '<button class="primary grow" id="m-bal">Set the balance</button></div></div>';
+  } else {
+    h += '<div class="hero">' +
+         '<div class="lbl">SAFE TO SPEND &middot; REST OF ' +
+         esc(fmtMonth(S.monthKey).split(" ")[0].toUpperCase()) + '</div>' +
+         '<div class="safebig amt ' + (safe.amount < 0 ? "red" : "green") + '">' +
+         money(safe.amount) + '</div>' +
+         '<div class="safesub">' + money(safe.per_day) + ' a day for the ' +
+         safe.days_left + ' days left &middot; ' +
+         'balance ' + money(safe.balance) +
+         (safe.income_due ? ' + ' + money(safe.income_due) + ' coming' : '') +
+         (safe.bills_due ? ' &minus; ' + money(safe.bills_due) + ' in bills' : '') +
+         (safe.budget_reserved ? ' &minus; ' + money(safe.budget_reserved) +
+          ' still budgeted' : '') +
+         '</div></div>';
+  }
+
+  h += '<div class="btnrow" style="margin:10px 0 4px">' +
+       '<button class="primary grow" id="m-exp">+ Log a spend</button>' +
+       '<button class="ghost" id="m-bill">+ Bill</button>' +
+       '<button class="ghost" id="m-bal2">Balance</button></div>';
+
+  /* ---- this month against its caps ---- */
+  var b = m.budget;
+  h += '<div class="section-title">THIS MONTH</div>';
+  h += '<div class="monthbar">' +
+       '<button data-month="-1">&larr;</button>' +
+       '<span class="monthnow">' + esc(fmtMonth(b.month)) + '</span>' +
+       '<button data-month="1"' + (b.month >= S.me.today.slice(0, 7) ? " disabled" : "") +
+       '>&rarr;</button></div>';
+
+  h += '<div class="card">';
+  h += '<div class="row" style="justify-content:space-between">' +
+       '<span class="dim">spent</span>' +
+       '<span class="amt">' + money(b.total_spent) + '</span></div>';
+  if (b.total_cap) {
+    h += '<div class="row" style="justify-content:space-between;margin-top:5px">' +
+         '<span class="dim">budgeted</span>' +
+         '<span class="amt dim">' + money(b.total_cap) + '</span></div>' +
+         '<div class="row" style="justify-content:space-between;margin-top:5px">' +
+         '<span class="dim">left in budget</span>' +
+         '<span class="amt ' + (b.total_left < 0 ? "red" : "green") + '">' +
+         money(b.total_left) + '</span></div>';
+  }
+  h += "</div>";
+
+  if (!b.rows.length) {
+    h += '<div class="empty">Nothing logged for ' + esc(fmtMonth(b.month)) + ' yet.<br>' +
+         'Log a spend, or set a cap on a category to see it fill up.</div>';
+  } else {
+    h += '<div class="card">';
+    b.rows.forEach(function (r) {
+      var cls = r.over ? " over" : (r.pct !== null && r.pct >= 0.8 ? " near" : "");
+      h += '<div class="budrow" data-cat="' + esc(r.category) + '">' +
+           '<div class="budname"><span>' + esc(r.category) + '</span>' +
+           '<span class="amt">' + money(r.spent) +
+           (r.cap ? ' <span class="dim">/ ' + money(r.cap) + '</span>' : '') +
+           '</span></div>';
+      if (r.cap) {
+        h += '<div class="budbar' + cls + '"><i style="width:' +
+             Math.min(100, r.pct * 100) + '%"></i></div>' +
+             '<div class="budleft">' +
+             (r.over ? '<span class="red">' + money(-r.left) + ' over</span>'
+                     : money(r.left) + " left") + '</div>';
+      } else {
+        h += '<div class="nocap">no cap &middot; tap to set one</div>';
+      }
+      h += "</div>";
+    });
+    h += "</div>";
+  }
+
+  /* ---- what is already committed ---- */
+  var upcoming = f.events.slice(0, 12);
+  h += '<div class="section-title">COMING UP &middot; NEXT ' + f.days + ' DAYS</div>';
+  if (!upcoming.length) {
+    h += '<div class="empty">No bills or income on the calendar.<br>' +
+         'Add the ones you already know about and the forecast starts working.</div>';
+  } else {
+    h += '<div class="card">';
+    upcoming.forEach(function (e) {
+      var away = Math.round(
+        (Date.parse(e.date + "T00:00:00Z") - Date.parse(f.today + "T00:00:00Z")) / 86400000);
+      var tag = e.overdue ? " late" : (away <= 3 ? " soon" : "");
+      h += '<div class="evt">' +
+           '<div><div>' + esc(e.name) +
+           (e.kind === "income" ? ' <span class="income">in</span>' : '') + '</div>' +
+           '<div class="evtwhen">' + fmtDay(e.date) + ' &middot; ' + relDay(away) +
+           ' &middot; ' + esc(e.category) + '</div></div>' +
+           '<div class="row">' +
+           '<span class="amt ' + (e.kind === "income" ? "income" : "") + '">' +
+           (e.kind === "income" ? "+" : "") + money(e.amount) + '</span>' +
+           (away <= 3
+             ? '<button class="ghost" data-pay="' + e.commitment_id + '">' +
+               (e.kind === "income" ? "got it" : "paid") + '</button>'
+             : '<span class="duetag' + tag + '">' + fmtDay(e.date) + '</span>') +
+           '</div></div>';
+    });
+    h += "</div>";
+  }
+
+  /* ---- the projection ---- */
+  h += '<div class="section-title">WHERE THAT LEAVES YOU</div>';
+  h += '<div class="card">';
+  if (!safe.has_balance) {
+    h += '<div class="dim" style="font-size:12.5px">Set a balance and this becomes ' +
+         'a line you can read. Without one it can only add up the bills.</div>';
+  } else {
+    var lo = 0, hi = 1;
+    f.curve.forEach(function (p) { lo = Math.min(lo, p.balance); hi = Math.max(hi, p.balance); });
+    var span = (hi - lo) || 1;
+    h += '<div class="spark">';
+    f.curve.forEach(function (p) {
+      var pct = ((p.balance - lo) / span) * 100;
+      h += '<i class="' + (p.balance < 0 ? "neg" : "") + '" style="height:' +
+           Math.max(1, pct) + '%"></i>';
+    });
+    h += "</div>";
+    h += '<div class="sparkfoot"><span>' + fmtDay(f.today) + '</span>' +
+         '<span>' + money(f.projected, { round: true }) + ' on ' +
+         fmtDay(f.curve[f.curve.length - 1].date) + '</span></div>';
+
+    if (f.goes_negative) {
+      h += '<div class="warn">This runs out. Lowest point is <b class="red">' +
+           money(f.low.balance) + '</b> on ' + fmtDay(f.low.date) +
+           '. Something in the next ' + f.days + ' days has to move.</div>';
+    } else {
+      h += '<div class="stale">Lowest point is ' + money(f.low.balance) +
+           ' on ' + fmtDay(f.low.date) + ', then it recovers.</div>';
+    }
+  }
+  h += '<div class="budleft" style="margin-top:10px">Assumes ' +
+       money(f.run_rate) + ' a day on everything that is not a bill, which is ' +
+       'your own average over the last 60 days. It is the softest number here.</div>';
+  h += "</div>";
+
+  if (safe.has_balance && f.balance_at && f.balance_at !== f.today) {
+    h += '<div class="stale">Balance last set ' + fmtDay(f.balance_at) +
+         '. Everything above is only as current as that.</div>';
+  }
+
+  /* ---- the log ---- */
+  h += '<div class="section-title">LOGGED IN ' + esc(fmtMonth(b.month).toUpperCase()) +
+       ' &middot; ' + m.expenses.count + '</div>';
+  if (!m.expenses.expenses.length) {
+    h += '<div class="empty">Nothing logged this month.</div>';
+  } else {
+    h += '<div class="card">';
+    var lastDay = null;
+    m.expenses.expenses.forEach(function (e) {
+      if (e.spent_on !== lastDay) {
+        lastDay = e.spent_on;
+        h += '<div class="expday">' + fmtDay(e.spent_on) + "</div>";
+      }
+      h += '<div class="expense" data-exp="' + e.id + '">' +
+           '<div><div>' + esc(e.name) + '</div>' +
+           '<div class="expmeta">' + esc(e.category) +
+           (e.commitment_id ? " &middot; bill" : "") +
+           (e.want_id ? " &middot; from the vault" : "") +
+           (e.note ? " &middot; " + esc(e.note) : "") + "</div></div>" +
+           '<span class="amt">' + money(e.amount) + "</span></div>";
+    });
+    h += "</div>";
+  }
+
+  return h;
+}
+
+/* ---- money: forms ---- */
+function balanceModal() {
+  var cur = S.money && S.money.safe.balance;
+  var back = modal(
+    '<div class="mhead"><h3>What is in the account?</h3>' +
+    '<button class="x" data-close>&times;</button></div>' +
+    '<div class="cost">Everything forward-looking is anchored to this one figure. ' +
+    'It never leaves this box.</div>' +
+    '<div class="fldwrap"><label class="fld">Balance right now</label>' +
+    '<input id="b-amt" type="number" inputmode="decimal" step="0.01" ' +
+    'value="' + (cur ? (cur / 100).toFixed(2) : "") + '" placeholder="0.00"></div>' +
+    '<div class="btnrow"><button class="primary grow" id="b-save">Save</button>' +
+    '<button class="ghost" data-close>Cancel</button></div>'
+  );
+  back.querySelector("#b-save").addEventListener("click", function () {
+    api("/api/balance", "POST", { balance: back.querySelector("#b-amt").value || 0 })
+      .then(function () { closeModal(); toast("Balance saved."); loadMoney(); })
+      .catch(function (e) { toast(e.message); });
+  });
+  setTimeout(function () { back.querySelector("#b-amt").focus(); }, 60);
+}
+
+function expenseModal() {
+  var cats = S.me.categories.map(function (c) {
+    return '<option value="' + esc(c) + '">' + esc(c) + "</option>";
+  }).join("");
+  var back = modal(
+    '<div class="mhead"><h3>Log a spend</h3>' +
+    '<button class="x" data-close>&times;</button></div>' +
+    '<div class="fldwrap"><label class="fld">What was it</label>' +
+    '<input id="e-name" maxlength="120" placeholder="coffee" autocomplete="off"></div>' +
+    '<div class="two"><div class="fldwrap"><label class="fld">Amount</label>' +
+    '<input id="e-amt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></div>' +
+    '<div class="fldwrap"><label class="fld">Kind</label>' +
+    '<select id="e-cat">' + cats + "</select></div></div>" +
+    '<div class="fldwrap"><label class="fld">When</label>' +
+    '<input id="e-date" type="date" max="' + esc(S.me.today) + '" value="' +
+    esc(S.me.today) + '"></div>' +
+    '<div class="fldwrap"><label class="fld">Note (optional)</label>' +
+    '<input id="e-note" maxlength="500" autocomplete="off"></div>' +
+    '<div class="btnrow"><button class="primary grow" id="e-save">Log it</button>' +
+    '<button class="ghost" data-close>Cancel</button></div>'
+  );
+  back.querySelector("#e-save").addEventListener("click", function () {
+    api("/api/expenses", "POST", {
+      name: back.querySelector("#e-name").value,
+      amount: back.querySelector("#e-amt").value,
+      category: back.querySelector("#e-cat").value,
+      spent_on: back.querySelector("#e-date").value,
+      note: back.querySelector("#e-note").value
+    }).then(function () { closeModal(); toast("Logged."); loadMoney(); })
+      .catch(function (e) { toast(e.message); });
+  });
+  setTimeout(function () { back.querySelector("#e-name").focus(); }, 60);
+}
+
+function billModal() {
+  var cats = S.me.categories.map(function (c) {
+    return '<option value="' + esc(c) + '"' + (c === "bills" ? " selected" : "") +
+           ">" + esc(c) + "</option>";
+  }).join("");
+  var cadences = S.me.cadences.map(function (c) {
+    return '<option value="' + esc(c) + '"' + (c === "monthly" ? " selected" : "") +
+           ">" + esc(c === "once" ? "one-off" : c) + "</option>";
+  }).join("");
+  var back = modal(
+    '<div class="mhead"><h3>Money you already owe</h3>' +
+    '<button class="x" data-close>&times;</button></div>' +
+    '<div class="cost">A bill, a subscription, or a one-off you know is coming. ' +
+    'Income goes here too &mdash; switch the kind.</div>' +
+    '<div class="fldwrap"><label class="fld">What is it</label>' +
+    '<input id="c-name" maxlength="120" placeholder="rent" autocomplete="off"></div>' +
+    '<div class="two"><div class="fldwrap"><label class="fld">Amount</label>' +
+    '<input id="c-amt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></div>' +
+    '<div class="fldwrap"><label class="fld">Kind</label>' +
+    '<select id="c-kind"><option value="bill">going out</option>' +
+    '<option value="income">coming in</option></select></div></div>' +
+    '<div class="two"><div class="fldwrap"><label class="fld">Repeats</label>' +
+    '<select id="c-cad">' + cadences + "</select></div>" +
+    '<div class="fldwrap"><label class="fld">Next due</label>' +
+    '<input id="c-due" type="date" value="' + esc(S.me.today) + '"></div></div>' +
+    '<div class="fldwrap"><label class="fld">Category</label>' +
+    '<select id="c-cat">' + cats + "</select></div>" +
+    '<div class="btnrow"><button class="primary grow" id="c-save">Add it</button>' +
+    '<button class="ghost" data-close>Cancel</button></div>'
+  );
+  back.querySelector("#c-save").addEventListener("click", function () {
+    api("/api/commitments", "POST", {
+      name: back.querySelector("#c-name").value,
+      amount: back.querySelector("#c-amt").value,
+      kind: back.querySelector("#c-kind").value,
+      cadence: back.querySelector("#c-cad").value,
+      next_due: back.querySelector("#c-due").value,
+      category: back.querySelector("#c-cat").value
+    }).then(function () { closeModal(); toast("Added."); loadMoney(); })
+      .catch(function (e) { toast(e.message); });
+  });
+  setTimeout(function () { back.querySelector("#c-name").focus(); }, 60);
+}
+
+function capModal(category) {
+  var row = (S.money.budget.rows.filter(function (r) {
+    return r.category === category;
+  })[0]) || { cap: 0 };
+  var back = modal(
+    '<div class="mhead"><h3>Monthly cap: ' + esc(category) + "</h3>" +
+    '<button class="x" data-close>&times;</button></div>' +
+    '<div class="cost">A cap is a promise to yourself, not a lock. Nothing stops ' +
+    'you going over &mdash; the bar just turns red and the safe-to-spend number drops.</div>' +
+    '<div class="fldwrap"><label class="fld">Cap per month (0 removes it)</label>' +
+    '<input id="k-amt" type="number" inputmode="decimal" step="0.01" min="0" value="' +
+    (row.cap ? (row.cap / 100).toFixed(2) : "") + '" placeholder="0.00"></div>' +
+    '<div class="btnrow"><button class="primary grow" id="k-save">Save</button>' +
+    '<button class="ghost" data-close>Cancel</button></div>'
+  );
+  back.querySelector("#k-save").addEventListener("click", function () {
+    api("/api/budgets", "POST", {
+      category: category, amount: back.querySelector("#k-amt").value || 0
+    }).then(function () { closeModal(); loadMoney(); })
+      .catch(function (e) { toast(e.message); });
+  });
+  setTimeout(function () { back.querySelector("#k-amt").focus(); }, 60);
+}
+
+function expenseDetail(id) {
+  var e = S.money.expenses.expenses.filter(function (x) { return x.id === id; })[0];
+  if (!e) return;
+  var back = modal(
+    '<div class="mhead"><h3>' + esc(e.name) + "</h3>" +
+    '<button class="x" data-close>&times;</button></div>' +
+    '<div class="cost"><b>' + money(e.amount) + "</b> &middot; " + esc(e.category) +
+    " &middot; " + fmtDay(e.spent_on) +
+    (e.note ? "<br>" + esc(e.note) : "") +
+    (e.commitment_id ? '<br><span class="w">Logged by a bill.</span>' : "") + "</div>" +
+    '<div class="btnrow"><button class="ghost grow" id="x-del">Delete</button>' +
+    '<button class="ghost" data-close>Close</button></div>'
+  );
+  back.querySelector("#x-del").addEventListener("click", function () {
+    api("/api/expenses/" + id, "DELETE")
+      .then(function () { closeModal(); toast("Removed."); loadMoney(); })
+      .catch(function (er) { toast(er.message); });
+  });
+}
+
+function payCommitment(id) {
+  api("/api/commitments/" + id + "/paid", "POST", {})
+    .then(function (d) {
+      toast(d.expense ? "Logged " + money(d.expense.amount) + "." : "Marked received.");
+      loadMoney();
+      refresh();
+    })
+    .catch(function (e) { toast(e.message); });
+}
+
+function wire() {
+  var v = $("view");
+
+  var add = $("addwant");
+  if (add) add.addEventListener("click", addWantModal);
+
+  v.querySelectorAll("[data-act]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var id = parseInt(b.dataset.id, 10);
+      if (b.dataset.act === "extend") extendModal(id);
+      else decide(id, b.dataset.act);
+    });
+  });
+
+  v.querySelectorAll("[data-goal]").forEach(function (b) {
+    b.addEventListener("click", function () { goalDetail(parseInt(b.dataset.goal, 10)); });
+  });
+  var ag = $("addgoal");
+  if (ag) ag.addEventListener("click", function () { goalModal(null); });
+
+  v.querySelectorAll("[data-check]").forEach(function (b) {
+    b.addEventListener("click", function () { checkIn(b.dataset.check); });
+  });
+
+  var ps = $("p-save");
+  if (ps) ps.addEventListener("click", function () {
+    api("/api/profile", "POST", {
+      monthly_income: $("p-inc").value || 0,
+      hours_per_week: $("p-hrs").value || 0
+    }).then(function () { toast("Saved."); refresh(); }).catch(function (e) { toast(e.message); });
+  });
+
+  var lo = $("logout");
+  if (lo) lo.addEventListener("click", function () {
+    api("/api/logout", "POST").then(function () { location.href = "/login"; });
+  });
+
+  /* ---- money ---- */
+  var mb = $("m-bal"), mb2 = $("m-bal2");
+  if (mb) mb.addEventListener("click", balanceModal);
+  if (mb2) mb2.addEventListener("click", balanceModal);
+  var me = $("m-exp");
+  if (me) me.addEventListener("click", expenseModal);
+  var mc = $("m-bill");
+  if (mc) mc.addEventListener("click", billModal);
+
+  v.querySelectorAll("[data-month]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (b.disabled) return;
+      S.monthKey = shiftMonth(S.monthKey, parseInt(b.dataset.month, 10));
+      loadMoney();
+    });
+  });
+  v.querySelectorAll("[data-cat]").forEach(function (b) {
+    b.addEventListener("click", function () { capModal(b.dataset.cat); });
+  });
+  v.querySelectorAll("[data-exp]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      expenseDetail(parseInt(b.dataset.exp, 10));
+    });
+  });
+  v.querySelectorAll("[data-pay]").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      e.stopPropagation();
+      payCommitment(parseInt(b.dataset.pay, 10));
+    });
+  });
+}
+
+// data-close works on any modal without each one wiring its own handler
+document.addEventListener("click", function (e) {
+  if (e.target.closest && e.target.closest("[data-close]")) closeModal();
+});
+
+/* ---- live countdowns. One timer for the page, not one per card. ---- */
+setInterval(function () {
+  var now = Math.floor(Date.now() / 1000);
+  var ripened = false;
+  document.querySelectorAll("[data-clock]").forEach(function (el) {
+    var left = parseInt(el.dataset.clock, 10) - now;
+    if (left <= 0) { ripened = true; return; }
+    el.textContent = countdown(left) + " left";
+  });
+  // Something finished cooling while the page was open - pull it, so the
+  // decision appears the moment it is due rather than on next load.
+  if (ripened) refresh();
+}, 1000);
+
+/* ---- theme ---- */
+$("themebtn").addEventListener("click", function () {
+  var light = document.documentElement.getAttribute("data-theme") === "light";
+  if (light) {
+    document.documentElement.removeAttribute("data-theme");
+    localStorage.setItem("save:theme", "dark");
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", "#16161d");
+    document.querySelector('meta[name="color-scheme"]').setAttribute("content", "dark");
+  } else {
+    document.documentElement.setAttribute("data-theme", "light");
+    localStorage.setItem("save:theme", "light");
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f3f0f9");
+    document.querySelector('meta[name="color-scheme"]').setAttribute("content", "light");
+  }
+});
+
+// A day can roll over while the app sits open on a phone; re-pull on return so
+// the check-in doesn't stay stuck on yesterday.
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden) { S.history = null; refresh(); }
+});
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(function () {});
+}
+
+refresh();
+</script>
+</body>
+</html>
